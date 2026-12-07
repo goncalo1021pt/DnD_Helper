@@ -20,6 +20,11 @@ requirement, and a toast dependency would outweigh the feature.
 export interface Notice {
   id: number;
   text: string;
+  /** "info" is news rather than a failure (#447): gold, not red. */
+  tone?: "error" | "info";
+  /** Where pressing the notice takes you, if anywhere. */
+  to?: string;
+  link?: string;
 }
 
 /** How long a notice sits there before fading. Long enough to read twice. */
@@ -34,11 +39,14 @@ function emit() {
   for (const fn of listeners) fn(snapshot);
 }
 
-export function pushNotice(text: string): void {
+export function pushNotice(
+  text: string,
+  opts: { tone?: "error" | "info"; to?: string; link?: string } = {},
+): void {
   const id = ++seq;
   // The same failure retried three times should read as one problem, not three.
   if (notices.some((n) => n.text === text)) return;
-  notices = [...notices, { id, text }];
+  notices = [...notices, { id, text, ...opts }];
   emit();
   setTimeout(() => dismissNotice(id), LIFETIME_MS);
 }

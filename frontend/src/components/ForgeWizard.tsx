@@ -107,12 +107,17 @@ export default function ForgeWizard() {
 
   const { data: memberships } = useCampaigns();
   const tables = useMemo(
-    () => (memberships ?? []).map((m) => ({ id: m.campaign.id, name: m.campaign.name })),
+    () =>
+      (memberships ?? []).map((m) => ({
+        id: m.campaign.id,
+        name: m.campaign.name,
+        open: m.campaign.openCodex ?? true,
+      })),
     [memberships],
   );
   const { data: codex } = useCodex(tableId || undefined);
-  const legalityOf = useMemo(() => codexLegality(codex), [codex]);
   const table = tables.find((t) => t.id === tableId);
+  const legalityOf = useMemo(() => codexLegality(codex, table?.open), [codex, table?.open]);
 
   const chosenClass = classes?.find((c) => c.id === classId);
   const chosenBackground = backgrounds?.find((b) => b.id === backgroundId);

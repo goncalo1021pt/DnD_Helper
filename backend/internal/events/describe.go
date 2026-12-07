@@ -130,8 +130,36 @@ func Describe(h Happening, when func(time.Time) string) string {
 		return fmt.Sprintf("%s takes a seat at %s.", str("name"), c)
 	case SeatRequested:
 		return fmt.Sprintf("%s asks for a seat at %s for %s.", str("userName"), c, str("heroName"))
+	case CodexOffered:
+		if admitted, _ := p["admitted"].(bool); admitted {
+			return fmt.Sprintf("%s brought %s to %s.", str("userName"), codexEntries(p), c)
+		}
+		return fmt.Sprintf("%s asks to bring %s to %s — it waits on House Rules.", str("userName"), codexEntries(p), c)
 	}
 	return fmt.Sprintf("%s at %s.", h.Name, c)
+}
+
+// codexEntries reads what a codex.offered event brought — "Farmer
+// (background) and Soulknife (subclass)".
+func codexEntries(payload map[string]any) string {
+	list, _ := payload["entries"].([]any)
+	var parts []string
+	for _, e := range list {
+		m, _ := e.(map[string]any)
+		name, _ := m["name"].(string)
+		kind, _ := m["kind"].(string)
+		if name == "" {
+			continue
+		}
+		if kind != "" {
+			name += " (" + kind + ")"
+		}
+		parts = append(parts, name)
+	}
+	if len(parts) == 0 {
+		return "homebrew"
+	}
+	return joinAnd(parts)
 }
 
 // giftGoods reads what a gift held — "2× Torch, Rope and 50 gp" — out of the
@@ -163,4 +191,12 @@ func giftGoods(payload map[string]any) string {
 	default:
 		return strings.Join(parts[:len(parts)-1], ", ") + " and " + parts[len(parts)-1]
 	}
+}
+
+// joinAnd reads a list the way a sentence does: "a", "a and b", "a, b and c".
+func joinAnd(parts []string) string {
+	if len(parts) == 1 {
+		return parts[0]
+	}
+	return strings.Join(parts[:len(parts)-1], ", ") + " and " + parts[len(parts)-1]
 }

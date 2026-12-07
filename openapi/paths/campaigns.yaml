@@ -507,6 +507,44 @@
       "403":
         $ref: "../openapi.yaml#/components/responses/Forbidden"
 
+/campaigns/{campaignId}/open-codex:
+  parameters:
+    - $ref: "../openapi.yaml#/components/parameters/CampaignId"
+  put:
+    operationId: setOpenCodex
+    security:
+      - sessionCookie: []
+      - bearerToken: [campaigns:run]
+    summary: Admit a hero's homebrew as it is carried in, or hold it for the DM (DM only)
+    description: >
+      Open (the default), a hero's homebrew that the person acting can see is
+      admitted the moment it is needed — seating, level-up, a spell, an item —
+      and the DMs are told. Closed, it waits as a request on House Rules. A
+      banned entry blocks either way.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [enabled]
+            properties:
+              enabled:
+                type: boolean
+    responses:
+      "200":
+        description: The campaign
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Campaign"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+
 /campaigns/{campaignId}/hidden-sheets:
   parameters:
     - $ref: "../openapi.yaml#/components/parameters/CampaignId"

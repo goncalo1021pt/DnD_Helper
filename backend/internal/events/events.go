@@ -39,6 +39,7 @@ const (
 	ChronicleWritten Name = "chronicle.written" // somebody wrote in the chronicle
 	MemberJoined     Name = "member.joined"     // somebody walked in with the invite code
 	SeatRequested    Name = "seat.requested"    // a player asked the DM for a seat
+	CodexOffered     Name = "codex.offered"     // homebrew was brought to the table — admitted, or waiting on the DM
 )
 
 // All is the catalogue in one place, in the order the docs list it.
@@ -51,6 +52,7 @@ var All = []Name{
 	ChronicleWritten,
 	MemberJoined,
 	SeatRequested,
+	CodexOffered,
 }
 
 // Event is one thing that happened at one table.

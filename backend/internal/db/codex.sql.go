@@ -66,10 +66,11 @@ func (q *Queries) GetCodexStatuses(ctx context.Context, arg GetCodexStatusesPara
 const listCodex = `-- name: ListCodex :many
 SELECT cc.content_id, cc.status, cc.created_at,
        rc.kind, rc.source, rc.name, rc.summary, rc.data, rc.created_by,
-       u.name AS proposer_name
+       u.name AS proposer_name, a.name AS author_name
 FROM campaign_content cc
 JOIN rules_content rc ON rc.id = cc.content_id
 LEFT JOIN users u ON u.id = cc.proposed_by
+LEFT JOIN users a ON a.id = rc.created_by
 WHERE cc.campaign_id = $1
 ORDER BY rc.kind, rc.name
 `
@@ -85,6 +86,7 @@ type ListCodexRow struct {
 	Data         []byte             `json:"data"`
 	CreatedBy    pgtype.UUID        `json:"created_by"`
 	ProposerName *string            `json:"proposer_name"`
+	AuthorName   *string            `json:"author_name"`
 }
 
 // Every codex row for a campaign, with its content and proposer.
@@ -108,6 +110,7 @@ func (q *Queries) ListCodex(ctx context.Context, campaignID uuid.UUID) ([]ListCo
 			&i.Data,
 			&i.CreatedBy,
 			&i.ProposerName,
+			&i.AuthorName,
 		); err != nil {
 			return nil, err
 		}
@@ -223,4 +226,36 @@ func (q *Queries) SetCodexStatusBulk(ctx context.Context, arg SetCodexStatusBulk
 		arg.ProposedBy,
 	)
 	return err
+}
+
+const setOpenCodex = `-- name: SetOpenCodex :one
+UPDATE campaigns SET open_codex = $2 WHERE id = $1 RETURNING id, name, owner_user_id, created_at, invite_code, next_session_at, progression, max_level, require_seating_approval, hidden_sheets, max_seated_per_player, realm_id, coinage, open_codex
+`
+
+type SetOpenCodexParams struct {
+	ID        uuid.UUID `json:"id"`
+	OpenCodex bool      `json:"open_codex"`
+}
+
+// The DM's switch (#446): admit a hero's homebrew as it is carried in.
+func (q *Queries) SetOpenCodex(ctx context.Context, arg SetOpenCodexParams) (Campaign, error) {
+	row := q.db.QueryRow(ctx, setOpenCodex, arg.ID, arg.OpenCodex)
+	var i Campaign
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.OwnerUserID,
+		&i.CreatedAt,
+		&i.InviteCode,
+		&i.NextSessionAt,
+		&i.Progression,
+		&i.MaxLevel,
+		&i.RequireSeatingApproval,
+		&i.HiddenSheets,
+		&i.MaxSeatedPerPlayer,
+		&i.RealmID,
+		&i.Coinage,
+		&i.OpenCodex,
+	)
+	return i, err
 }

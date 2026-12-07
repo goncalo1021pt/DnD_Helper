@@ -590,6 +590,7 @@ type Campaign struct {
 	MaxSeatedPerPlayer     int16              `json:"max_seated_per_player"`
 	RealmID                uuid.UUID          `json:"realm_id"`
 	Coinage                []byte             `json:"coinage"`
+	OpenCodex              bool               `json:"open_codex"`
 }
 
 type CampaignBan struct {

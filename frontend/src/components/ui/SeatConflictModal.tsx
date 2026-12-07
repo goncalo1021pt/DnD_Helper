@@ -25,10 +25,19 @@ export default function SeatConflictModal({
   onClose: () => void;
 }) {
   const propose = useProposeCodex(conflict.campaignId);
-  const proposable = conflict.missing.filter((m) => m.state === "absent");
+  // Only what the server says this person may send (#448): a "Send" that
+  // ends in "only the author may offer…" is the dead end this dialog was.
+  const proposable = conflict.missing.filter((m) => m.offerable);
   const [sent, setSent] = useState(false);
 
-  const stateText = { absent: "not offered yet", proposed: "awaiting the DM", banned: "banned by the DM" };
+  const stateText = (m: (typeof conflict.missing)[number]) =>
+    m.state === "banned"
+      ? "banned by the DM"
+      : m.state === "proposed"
+        ? "awaiting the DM"
+        : m.offerable
+          ? "not admitted yet"
+          : "only the DM can bring it in";
   return (
     <ParchmentModal onClose={onClose} maxWidth="max-w-[460px]">
       <div className="label-stamp mb-1.5 text-center text-[11px] tracking-[4px] text-ink-label">
@@ -48,14 +57,14 @@ export default function SeatConflictModal({
               <span className="label-stamp ml-2 text-[8.5px] tracking-[1px] text-ink-label">{m.kind}</span>
             </span>
             <span className={`label-stamp text-[9px] tracking-[1px] ${m.state === "banned" ? "text-[#8b2520]" : "text-ink-label"}`}>
-              {stateText[m.state]}
+              {stateText(m)}
             </span>
           </div>
         ))}
       </div>
       {sent ? (
         <p className="font-accent m-0 text-center text-[13.5px] italic text-ink-body">
-          Sent — once the DM admits it, seat {heroName} again.
+          Sent to the DM's House Rules. Once it is admitted, seat {heroName} again.
         </p>
       ) : (
         <div className="flex items-center justify-end gap-3">

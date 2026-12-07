@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { dismissNotice, subscribeNotices, type Notice } from "../../lib/notices";
 
 /*
@@ -19,24 +20,43 @@ export default function Notices() {
       role="status"
       aria-live="polite"
     >
-      {notices.map((n) => (
+      {notices.map((n) => {
+        const info = n.tone === "info";
+        return (
         <div
           key={n.id}
+          data-testid={info ? "notice-info" : "notice"}
           className="pointer-events-auto flex items-start gap-2.5 rounded-[3px] px-3.5 py-3 text-[13px] leading-snug"
           style={{
             background: "linear-gradient(180deg,#2a1a12,#1a0f09)",
-            boxShadow: "inset 0 0 0 1px rgba(139,37,32,.65), 0 10px 26px rgba(0,0,0,.5)",
-            color: "#eccbb9",
+            boxShadow: info
+              ? "inset 0 0 0 1px rgba(201,162,39,.6), 0 10px 26px rgba(0,0,0,.5)"
+              : "inset 0 0 0 1px rgba(139,37,32,.65), 0 10px 26px rgba(0,0,0,.5)",
+            color: info ? "#ecdcb9" : "#eccbb9",
           }}
         >
           <span
             aria-hidden
             className="font-display mt-[-1px] flex-none text-[16px] font-black leading-none"
-            style={{ color: "#e0725f" }}
+            style={{ color: info ? "#e0a94e" : "#e0725f" }}
           >
-            !
+            {info ? "✦" : "!"}
           </span>
-          <span className="font-body min-w-0 flex-1">{n.text}</span>
+          <span className="font-body min-w-0 flex-1">
+            {n.text}
+            {n.to && (
+              <>
+                {" "}
+                <Link
+                  to={n.to}
+                  onClick={() => dismissNotice(n.id)}
+                  className="label-stamp whitespace-nowrap text-[10px] tracking-[1px] text-ember-bright underline"
+                >
+                  {n.link ?? "Open"}
+                </Link>
+              </>
+            )}
+          </span>
           <button
             onClick={() => dismissNotice(n.id)}
             aria-label="Dismiss"
@@ -46,7 +66,8 @@ export default function Notices() {
             ✕
           </button>
         </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

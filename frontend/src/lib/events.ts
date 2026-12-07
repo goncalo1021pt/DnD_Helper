@@ -37,6 +37,7 @@ export const EVENTS: EventEntry[] = [
   { name: "chronicle.written", group: "The table", label: "Somebody writes in the chronicle" },
   { name: "member.joined", group: "The table", label: "Somebody walks in with the invite code" },
   { name: "seat.requested", group: "The table", label: "A player asks you, the DM, for a seat" },
+  { name: "codex.offered", group: "The table", label: "A player brings homebrew to your table" },
 ];
 
 /** The sentence for a name, for a row that lists what a hook hears. */
@@ -58,7 +59,7 @@ export const DIGEST_SUITED: EventName[] = ["chronicle.written", "hero.xp_awarded
  * picker does not list them — the server would drop them anyway.
  */
 export const TABLE_EVENTS = EVENTS.filter(
-  (e) => !["hero.levelled", "hero.xp_awarded", "hero.gifted", "seat.requested"].includes(e.name),
+  (e) => !["hero.levelled", "hero.xp_awarded", "hero.gifted", "seat.requested", "codex.offered"].includes(e.name),
 );
 
 /** A Discord incoming-webhook URL, by its shape. */

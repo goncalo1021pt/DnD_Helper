@@ -167,6 +167,8 @@ paths:
     $ref: "./paths/campaigns.yaml#/~1campaigns~1{campaignId}~1max-seated"
   /campaigns/{campaignId}/seating-approval:
     $ref: "./paths/campaigns.yaml#/~1campaigns~1{campaignId}~1seating-approval"
+  /campaigns/{campaignId}/open-codex:
+    $ref: "./paths/campaigns.yaml#/~1campaigns~1{campaignId}~1open-codex"
   /campaigns/{campaignId}/coinage:
     $ref: "./paths/campaigns.yaml#/~1campaigns~1{campaignId}~1coinage"
   /campaigns/{campaignId}/hidden-sheets:
@@ -919,6 +921,8 @@ components:
       $ref: "./components/events.yaml#/MemberEventPayload"
     SeatEventPayload:
       $ref: "./components/events.yaml#/SeatEventPayload"
+    CodexEventPayload:
+      $ref: "./components/events.yaml#/CodexEventPayload"
     Webhook:
       $ref: "./components/webhooks.yaml#/Webhook"
     WebhookInput:
