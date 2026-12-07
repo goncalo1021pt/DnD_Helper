@@ -12,8 +12,8 @@ require (
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/joho/godotenv v1.5.1
 	github.com/markbates/goth v1.82.0
-	github.com/modelcontextprotocol/go-sdk v1.8.0
-	github.com/oapi-codegen/runtime v1.9.0
+	github.com/modelcontextprotocol/go-sdk v1.9.0
+	github.com/oapi-codegen/runtime v1.9.1
 	github.com/oasdiff/yaml v0.1.3
 	github.com/pquerna/otp v1.5.0
 	github.com/prometheus/client_golang v1.25.0
