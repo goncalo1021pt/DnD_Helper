@@ -1456,6 +1456,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/campaigns/{campaignId}/open-codex": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaignId: components["parameters"]["CampaignId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Admit a hero's homebrew as it is carried in, or hold it for the DM (DM only)
+         * @description Open (the default), a hero's homebrew that the person acting can see is admitted the moment it is needed — seating, level-up, a spell, an item — and the DMs are told. Closed, it waits as a request on House Rules. A banned entry blocks either way.
+         */
+        put: operations["setOpenCodex"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/campaigns/{campaignId}/coinage": {
         parameters: {
             query?: never;
@@ -1653,7 +1675,10 @@ export interface paths {
         /** The campaign's codex — every explicit ruling plus proposals (members) */
         get: operations["getCodex"];
         put?: never;
-        /** Offer your homebrew to the table (members; DM decides) */
+        /**
+         * Ask the DM to admit homebrew you can see (members; DM decides)
+         * @description Any homebrew the caller can already see may be offered — their own, or what another table admitted (#446). What can be sent is sent; a 400 only when none of it could be, naming why.
+         */
         post: operations["proposeCodexContent"];
         delete?: never;
         options?: never;
@@ -3356,6 +3381,8 @@ export interface components {
             maxLevel?: number | null;
             /** @description When true the door is barred — new heroes wait for the DM's approval before seating. */
             requireSeatingApproval?: boolean;
+            /** @description When true (the default) a hero's homebrew is admitted as it is carried in; when false it waits on House Rules for the DM (#446). */
+            openCodex?: boolean;
             /** @description How many heroes one player may seat at this table at once. The DM's dial; defaults to one. The cap holds the door — heroes already seated are never evicted by lowering it. */
             maxSeatedPerPlayer?: number;
             /** @description The coins this table counts in, smallest first (#195). Null means the standard cp/sp/ep/gp/pp ladder, which is what every campaign had before a DM could say otherwise. A purse and a price are both reckoned in the smallest coin's units. */
@@ -3907,6 +3934,8 @@ export interface components {
                  * @enum {string}
                  */
                 state: "absent" | "proposed" | "banned";
+                /** @description Whether the caller may send it to the DM — absent homebrew they can see (#448). */
+                offerable: boolean;
             }[];
         };
         SpellSlotsInput: {
@@ -5448,7 +5477,7 @@ export interface components {
          * @description What happened (#315). The catalogue in one place: a webhook subscriber picks from this list, and each name's payload is the matching *EventPayload schema. Mirrored by `events.All` in the server, and a test holds the two together.
          * @enum {string}
          */
-        EventName: "quest.posted" | "quest.claimed" | "quest.completed" | "handout.given" | "session.scheduled" | "session.moved" | "hero.levelled" | "hero.xp_awarded" | "hero.gifted" | "encounter.started" | "encounter.ended" | "chronicle.written" | "member.joined" | "seat.requested";
+        EventName: "quest.posted" | "quest.claimed" | "quest.completed" | "handout.given" | "session.scheduled" | "session.moved" | "hero.levelled" | "hero.xp_awarded" | "hero.gifted" | "encounter.started" | "encounter.ended" | "chronicle.written" | "member.joined" | "seat.requested" | "codex.offered";
         EventActor: {
             /** Format: uuid */
             id: string;
@@ -5557,6 +5586,22 @@ export interface components {
             /** Format: uuid */
             userId: string;
             userName: string;
+        };
+        /** @description The payload of codex.offered (#447): homebrew a member brought to the table. `admitted` true is an open codex letting it in on the spot; false is a request waiting on House Rules. */
+        CodexEventPayload: {
+            /** Format: uuid */
+            userId: string;
+            userName: string;
+            /** @description The hero who carried it in, when one did. */
+            heroName?: string;
+            admitted: boolean;
+            entries: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                kind: string;
+                authorName?: string;
+            }[];
         };
         /** @description A standing order (#295): tell this URL when these events happen. It belongs to a person and hears only what that person could see in the app — the audience the emitter decided is the only gate. */
         Webhook: {
@@ -8484,6 +8529,37 @@ export interface operations {
         };
     };
     setSeatingApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaignId: components["parameters"]["CampaignId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    enabled: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The campaign */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Campaign"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    setOpenCodex: {
         parameters: {
             query?: never;
             header?: never;

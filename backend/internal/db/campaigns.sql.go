@@ -41,7 +41,7 @@ func (q *Queries) AddMembership(ctx context.Context, arg AddMembershipParams) (M
 const createCampaign = `-- name: CreateCampaign :one
 INSERT INTO campaigns (name, owner_user_id, invite_code, realm_id)
 VALUES ($1, $2, $3, $4)
-RETURNING id, name, owner_user_id, created_at, invite_code, next_session_at, progression, max_level, require_seating_approval, hidden_sheets, max_seated_per_player, realm_id, coinage
+RETURNING id, name, owner_user_id, created_at, invite_code, next_session_at, progression, max_level, require_seating_approval, hidden_sheets, max_seated_per_player, realm_id, coinage, open_codex
 `
 
 type CreateCampaignParams struct {
@@ -73,6 +73,7 @@ func (q *Queries) CreateCampaign(ctx context.Context, arg CreateCampaignParams) 
 		&i.MaxSeatedPerPlayer,
 		&i.RealmID,
 		&i.Coinage,
+		&i.OpenCodex,
 	)
 	return i, err
 }
@@ -91,7 +92,7 @@ func (q *Queries) DeleteCampaign(ctx context.Context, id uuid.UUID) error {
 }
 
 const getCampaign = `-- name: GetCampaign :one
-SELECT id, name, owner_user_id, created_at, invite_code, next_session_at, progression, max_level, require_seating_approval, hidden_sheets, max_seated_per_player, realm_id, coinage FROM campaigns WHERE id = $1
+SELECT id, name, owner_user_id, created_at, invite_code, next_session_at, progression, max_level, require_seating_approval, hidden_sheets, max_seated_per_player, realm_id, coinage, open_codex FROM campaigns WHERE id = $1
 `
 
 func (q *Queries) GetCampaign(ctx context.Context, id uuid.UUID) (Campaign, error) {
@@ -111,12 +112,13 @@ func (q *Queries) GetCampaign(ctx context.Context, id uuid.UUID) (Campaign, erro
 		&i.MaxSeatedPerPlayer,
 		&i.RealmID,
 		&i.Coinage,
+		&i.OpenCodex,
 	)
 	return i, err
 }
 
 const getCampaignByInviteCode = `-- name: GetCampaignByInviteCode :one
-SELECT id, name, owner_user_id, created_at, invite_code, next_session_at, progression, max_level, require_seating_approval, hidden_sheets, max_seated_per_player, realm_id, coinage FROM campaigns WHERE invite_code = $1
+SELECT id, name, owner_user_id, created_at, invite_code, next_session_at, progression, max_level, require_seating_approval, hidden_sheets, max_seated_per_player, realm_id, coinage, open_codex FROM campaigns WHERE invite_code = $1
 `
 
 func (q *Queries) GetCampaignByInviteCode(ctx context.Context, inviteCode string) (Campaign, error) {
@@ -136,6 +138,7 @@ func (q *Queries) GetCampaignByInviteCode(ctx context.Context, inviteCode string
 		&i.MaxSeatedPerPlayer,
 		&i.RealmID,
 		&i.Coinage,
+		&i.OpenCodex,
 	)
 	return i, err
 }
@@ -181,7 +184,7 @@ func (q *Queries) JoinCampaign(ctx context.Context, arg JoinCampaignParams) erro
 }
 
 const listCampaignsForUser = `-- name: ListCampaignsForUser :many
-SELECT c.id, c.name, c.owner_user_id, c.created_at, c.invite_code, c.next_session_at, c.progression, c.max_level, c.require_seating_approval, c.hidden_sheets, c.max_seated_per_player, c.realm_id, c.coinage, m.role, m.muted, r.name AS realm_name
+SELECT c.id, c.name, c.owner_user_id, c.created_at, c.invite_code, c.next_session_at, c.progression, c.max_level, c.require_seating_approval, c.hidden_sheets, c.max_seated_per_player, c.realm_id, c.coinage, c.open_codex, m.role, m.muted, r.name AS realm_name
 FROM campaigns c
 JOIN memberships m ON m.campaign_id = c.id
 JOIN realms r ON r.id = c.realm_id
@@ -203,6 +206,7 @@ type ListCampaignsForUserRow struct {
 	MaxSeatedPerPlayer     int16              `json:"max_seated_per_player"`
 	RealmID                uuid.UUID          `json:"realm_id"`
 	Coinage                []byte             `json:"coinage"`
+	OpenCodex              bool               `json:"open_codex"`
 	Role                   MembershipRole     `json:"role"`
 	Muted                  bool               `json:"muted"`
 	RealmName              string             `json:"realm_name"`
@@ -236,6 +240,7 @@ func (q *Queries) ListCampaignsForUser(ctx context.Context, userID uuid.UUID) ([
 			&i.MaxSeatedPerPlayer,
 			&i.RealmID,
 			&i.Coinage,
+			&i.OpenCodex,
 			&i.Role,
 			&i.Muted,
 			&i.RealmName,
@@ -251,7 +256,7 @@ func (q *Queries) ListCampaignsForUser(ctx context.Context, userID uuid.UUID) ([
 }
 
 const regenerateInviteCode = `-- name: RegenerateInviteCode :one
-UPDATE campaigns SET invite_code = $2 WHERE id = $1 RETURNING id, name, owner_user_id, created_at, invite_code, next_session_at, progression, max_level, require_seating_approval, hidden_sheets, max_seated_per_player, realm_id, coinage
+UPDATE campaigns SET invite_code = $2 WHERE id = $1 RETURNING id, name, owner_user_id, created_at, invite_code, next_session_at, progression, max_level, require_seating_approval, hidden_sheets, max_seated_per_player, realm_id, coinage, open_codex
 `
 
 type RegenerateInviteCodeParams struct {
@@ -276,12 +281,13 @@ func (q *Queries) RegenerateInviteCode(ctx context.Context, arg RegenerateInvite
 		&i.MaxSeatedPerPlayer,
 		&i.RealmID,
 		&i.Coinage,
+		&i.OpenCodex,
 	)
 	return i, err
 }
 
 const setCoinage = `-- name: SetCoinage :one
-UPDATE campaigns SET coinage = $2 WHERE id = $1 RETURNING id, name, owner_user_id, created_at, invite_code, next_session_at, progression, max_level, require_seating_approval, hidden_sheets, max_seated_per_player, realm_id, coinage
+UPDATE campaigns SET coinage = $2 WHERE id = $1 RETURNING id, name, owner_user_id, created_at, invite_code, next_session_at, progression, max_level, require_seating_approval, hidden_sheets, max_seated_per_player, realm_id, coinage, open_codex
 `
 
 type SetCoinageParams struct {
@@ -307,12 +313,13 @@ func (q *Queries) SetCoinage(ctx context.Context, arg SetCoinageParams) (Campaig
 		&i.MaxSeatedPerPlayer,
 		&i.RealmID,
 		&i.Coinage,
+		&i.OpenCodex,
 	)
 	return i, err
 }
 
 const setHiddenSheets = `-- name: SetHiddenSheets :one
-UPDATE campaigns SET hidden_sheets = $2 WHERE id = $1 RETURNING id, name, owner_user_id, created_at, invite_code, next_session_at, progression, max_level, require_seating_approval, hidden_sheets, max_seated_per_player, realm_id, coinage
+UPDATE campaigns SET hidden_sheets = $2 WHERE id = $1 RETURNING id, name, owner_user_id, created_at, invite_code, next_session_at, progression, max_level, require_seating_approval, hidden_sheets, max_seated_per_player, realm_id, coinage, open_codex
 `
 
 type SetHiddenSheetsParams struct {
@@ -338,12 +345,13 @@ func (q *Queries) SetHiddenSheets(ctx context.Context, arg SetHiddenSheetsParams
 		&i.MaxSeatedPerPlayer,
 		&i.RealmID,
 		&i.Coinage,
+		&i.OpenCodex,
 	)
 	return i, err
 }
 
 const setMaxLevel = `-- name: SetMaxLevel :one
-UPDATE campaigns SET max_level = $2 WHERE id = $1 RETURNING id, name, owner_user_id, created_at, invite_code, next_session_at, progression, max_level, require_seating_approval, hidden_sheets, max_seated_per_player, realm_id, coinage
+UPDATE campaigns SET max_level = $2 WHERE id = $1 RETURNING id, name, owner_user_id, created_at, invite_code, next_session_at, progression, max_level, require_seating_approval, hidden_sheets, max_seated_per_player, realm_id, coinage, open_codex
 `
 
 type SetMaxLevelParams struct {
@@ -368,12 +376,13 @@ func (q *Queries) SetMaxLevel(ctx context.Context, arg SetMaxLevelParams) (Campa
 		&i.MaxSeatedPerPlayer,
 		&i.RealmID,
 		&i.Coinage,
+		&i.OpenCodex,
 	)
 	return i, err
 }
 
 const setMaxSeatedPerPlayer = `-- name: SetMaxSeatedPerPlayer :one
-UPDATE campaigns SET max_seated_per_player = $2 WHERE id = $1 RETURNING id, name, owner_user_id, created_at, invite_code, next_session_at, progression, max_level, require_seating_approval, hidden_sheets, max_seated_per_player, realm_id, coinage
+UPDATE campaigns SET max_seated_per_player = $2 WHERE id = $1 RETURNING id, name, owner_user_id, created_at, invite_code, next_session_at, progression, max_level, require_seating_approval, hidden_sheets, max_seated_per_player, realm_id, coinage, open_codex
 `
 
 type SetMaxSeatedPerPlayerParams struct {
@@ -398,12 +407,13 @@ func (q *Queries) SetMaxSeatedPerPlayer(ctx context.Context, arg SetMaxSeatedPer
 		&i.MaxSeatedPerPlayer,
 		&i.RealmID,
 		&i.Coinage,
+		&i.OpenCodex,
 	)
 	return i, err
 }
 
 const setNextSession = `-- name: SetNextSession :one
-UPDATE campaigns SET next_session_at = $2 WHERE id = $1 RETURNING id, name, owner_user_id, created_at, invite_code, next_session_at, progression, max_level, require_seating_approval, hidden_sheets, max_seated_per_player, realm_id, coinage
+UPDATE campaigns SET next_session_at = $2 WHERE id = $1 RETURNING id, name, owner_user_id, created_at, invite_code, next_session_at, progression, max_level, require_seating_approval, hidden_sheets, max_seated_per_player, realm_id, coinage, open_codex
 `
 
 type SetNextSessionParams struct {
@@ -428,12 +438,13 @@ func (q *Queries) SetNextSession(ctx context.Context, arg SetNextSessionParams) 
 		&i.MaxSeatedPerPlayer,
 		&i.RealmID,
 		&i.Coinage,
+		&i.OpenCodex,
 	)
 	return i, err
 }
 
 const setProgression = `-- name: SetProgression :one
-UPDATE campaigns SET progression = $2 WHERE id = $1 RETURNING id, name, owner_user_id, created_at, invite_code, next_session_at, progression, max_level, require_seating_approval, hidden_sheets, max_seated_per_player, realm_id, coinage
+UPDATE campaigns SET progression = $2 WHERE id = $1 RETURNING id, name, owner_user_id, created_at, invite_code, next_session_at, progression, max_level, require_seating_approval, hidden_sheets, max_seated_per_player, realm_id, coinage, open_codex
 `
 
 type SetProgressionParams struct {
@@ -458,12 +469,13 @@ func (q *Queries) SetProgression(ctx context.Context, arg SetProgressionParams) 
 		&i.MaxSeatedPerPlayer,
 		&i.RealmID,
 		&i.Coinage,
+		&i.OpenCodex,
 	)
 	return i, err
 }
 
 const transferCampaign = `-- name: TransferCampaign :one
-UPDATE campaigns SET owner_user_id = $2 WHERE id = $1 RETURNING id, name, owner_user_id, created_at, invite_code, next_session_at, progression, max_level, require_seating_approval, hidden_sheets, max_seated_per_player, realm_id, coinage
+UPDATE campaigns SET owner_user_id = $2 WHERE id = $1 RETURNING id, name, owner_user_id, created_at, invite_code, next_session_at, progression, max_level, require_seating_approval, hidden_sheets, max_seated_per_player, realm_id, coinage, open_codex
 `
 
 type TransferCampaignParams struct {
@@ -491,6 +503,7 @@ func (q *Queries) TransferCampaign(ctx context.Context, arg TransferCampaignPara
 		&i.MaxSeatedPerPlayer,
 		&i.RealmID,
 		&i.Coinage,
+		&i.OpenCodex,
 	)
 	return i, err
 }

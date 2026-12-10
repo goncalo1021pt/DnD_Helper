@@ -2,10 +2,11 @@
 -- Every codex row for a campaign, with its content and proposer.
 SELECT cc.content_id, cc.status, cc.created_at,
        rc.kind, rc.source, rc.name, rc.summary, rc.data, rc.created_by,
-       u.name AS proposer_name
+       u.name AS proposer_name, a.name AS author_name
 FROM campaign_content cc
 JOIN rules_content rc ON rc.id = cc.content_id
 LEFT JOIN users u ON u.id = cc.proposed_by
+LEFT JOIN users a ON a.id = rc.created_by
 WHERE cc.campaign_id = $1
 ORDER BY rc.kind, rc.name;
 
@@ -49,3 +50,7 @@ WHERE cc.content_id = @content_id AND cc.status = 'enabled'
     WHERE m.campaign_id = cc.campaign_id AND m.user_id = @author AND m.role = 'dm'
   )
 RETURNING cc.campaign_id;
+
+-- name: SetOpenCodex :one
+-- The DM's switch (#446): admit a hero's homebrew as it is carried in.
+UPDATE campaigns SET open_codex = $2 WHERE id = $1 RETURNING *;

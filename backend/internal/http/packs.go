@@ -12,6 +12,7 @@ import (
 	"github.com/goncalo1021pt/questboard/backend/internal/api"
 	"github.com/goncalo1021pt/questboard/backend/internal/auth"
 	"github.com/goncalo1021pt/questboard/backend/internal/db"
+	"github.com/goncalo1021pt/questboard/backend/internal/live"
 	"github.com/goncalo1021pt/questboard/backend/internal/rules"
 )
 
@@ -280,20 +281,10 @@ func (s *Server) SetCodexStatusBulk(ctx context.Context, request api.SetCodexSta
 		if row.Kind == db.ContentKindMonster {
 			return badRequest("monsters live in the Den, not the codex")
 		}
-		if row.Source == db.ContentSourceHomebrew {
-			mine := row.CreatedBy.Valid && uuid.UUID(row.CreatedBy.Bytes) == member.UserID
-			if !mine {
-				statuses, err := s.queries.GetCodexStatuses(ctx, db.GetCodexStatusesParams{
-					CampaignID: campaignID,
-					Column2:    []uuid.UUID{row.ID},
-				})
-				if err != nil {
-					return nil, err
-				}
-				if len(statuses) == 0 {
-					return badRequest(row.Name + " has not been offered to this table")
-				}
-			}
+		if ok, err := s.mayRuleOn(ctx, campaignID, member.UserID, row); err != nil {
+			return nil, err
+		} else if !ok {
+			return badRequest(row.Name + " has not been offered to this table")
 		}
 		ids = append(ids, row.ID)
 	}
@@ -312,5 +303,6 @@ func (s *Server) SetCodexStatusBulk(ctx context.Context, request api.SetCodexSta
 	}
 	s.logEvent(ctx, campaignID, member.UserID, "codex_"+string(request.Body.Status),
 		fmt.Sprintf("The DM %s %d entries in one ruling", verdict, len(ids)))
+	s.publish(campaignID, live.TopicCodex)
 	return api.SetCodexStatusBulk204Response{}, nil
 }

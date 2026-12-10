@@ -51,6 +51,43 @@ func (s *Server) SetSeatingApproval(ctx context.Context, request api.SetSeatingA
 	return api.SetSeatingApproval200JSONResponse(out), nil
 }
 
+// SetOpenCodex opens or closes the codex (DM only, #446): open, a hero's
+// homebrew is admitted as it is carried in; closed, it waits on House Rules.
+func (s *Server) SetOpenCodex(ctx context.Context, request api.SetOpenCodexRequestObject) (api.SetOpenCodexResponseObject, error) {
+	campaignID := uuid.UUID(request.CampaignId)
+	member, err := s.requireDM(ctx, campaignID)
+	if err != nil {
+		switch {
+		case errors.Is(err, errNoAuth):
+			return api.SetOpenCodex401JSONResponse{UnauthorizedJSONResponse: unauthorized()}, nil
+		case errors.Is(err, errForbidden):
+			return api.SetOpenCodex403JSONResponse{ForbiddenJSONResponse: forbidden()}, nil
+		default:
+			return nil, err
+		}
+	}
+	if request.Body == nil {
+		return api.SetOpenCodex400JSONResponse{BadRequestJSONResponse: api.BadRequestJSONResponse{Error: "a body is required"}}, nil
+	}
+	updated, err := s.queries.SetOpenCodex(ctx, db.SetOpenCodexParams{ID: campaignID, OpenCodex: request.Body.Enabled})
+	if err != nil {
+		return nil, err
+	}
+	if request.Body.Enabled {
+		s.logEvent(ctx, campaignID, member.UserID, "table_rules",
+			"The DM opens the codex — homebrew a hero carries in is admitted on the spot")
+	} else {
+		s.logEvent(ctx, campaignID, member.UserID, "table_rules",
+			"The DM closes the codex — homebrew waits for the DM's word")
+	}
+	s.publish(campaignID, live.TopicCodex)
+	out, err := s.campaignOut(ctx, updated, true)
+	if err != nil {
+		return nil, err
+	}
+	return api.SetOpenCodex200JSONResponse(out), nil
+}
+
 // seatCapMessage words the refusal when a player already fills their seats.
 func seatCapMessage(limit int16) string {
 	if limit == 1 {
@@ -210,7 +247,7 @@ func (s *Server) ApproveSeatRequest(ctx context.Context, request api.ApproveSeat
 	if err != nil {
 		return nil, err
 	}
-	blockers, err := s.codexBlockers(ctx, campaignID, refs)
+	blockers, err := s.codexGate(ctx, campaignID, refs, character.Name)
 	if err != nil {
 		return nil, err
 	}

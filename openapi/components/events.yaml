@@ -20,6 +20,7 @@ EventName:
     - chronicle.written
     - member.joined
     - seat.requested
+    - codex.offered
 
 EventActor:
   type: object
@@ -223,3 +224,37 @@ SeatEventPayload:
       format: uuid
     userName:
       type: string
+
+CodexEventPayload:
+  type: object
+  description: >
+    The payload of codex.offered (#447): homebrew a member brought to the
+    table. `admitted` true is an open codex letting it in on the spot; false
+    is a request waiting on House Rules.
+  required: [userId, userName, admitted, entries]
+  properties:
+    userId:
+      type: string
+      format: uuid
+    userName:
+      type: string
+    heroName:
+      type: string
+      description: The hero who carried it in, when one did.
+    admitted:
+      type: boolean
+    entries:
+      type: array
+      items:
+        type: object
+        required: [id, name, kind]
+        properties:
+          id:
+            type: string
+            format: uuid
+          name:
+            type: string
+          kind:
+            type: string
+          authorName:
+            type: string

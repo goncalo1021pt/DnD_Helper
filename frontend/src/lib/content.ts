@@ -84,12 +84,16 @@ export type Legality = "legal" | "banned" | "proposed" | "absent";
  * legal until the DM bans it, homebrew is illegal until the DM enables it. A
  * table that banned every SRD class therefore offers only its own homebrew.
  */
-export function codexLegality(codex: CodexEntry[] | undefined) {
+export function codexLegality(codex: CodexEntry[] | undefined, open = false) {
   const ruled = new Map((codex ?? []).map((e) => [e.content.id, e.status]));
   return (e: RulesContent): Legality => {
     const status = ruled.get(e.id);
     if (e.source === "srd") return status === "banned" ? "banned" : "legal";
     if (status === "enabled") return "legal";
+    if (status === "banned") return "banned";
+    // An open table (#446) admits homebrew a hero carries in — and anything
+    // listed to this reader is homebrew they can see — so only a ban bites.
+    if (open) return "legal";
     return status === "proposed" ? "proposed" : "absent";
   };
 }

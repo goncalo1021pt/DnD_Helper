@@ -559,7 +559,7 @@ SeatConflict:
       description: Content the hero uses that the codex has not admitted.
       items:
         type: object
-        required: [id, kind, name, state]
+        required: [id, kind, name, state, offerable]
         properties:
           id:
             type: string
@@ -572,6 +572,9 @@ SeatConflict:
             type: string
             enum: [absent, proposed, banned]
             description: absent = never offered; proposed = awaiting the DM; banned = the DM said no.
+          offerable:
+            type: boolean
+            description: Whether the caller may send it to the DM — absent homebrew they can see (#448).
 
 SpellSlotsInput:
   type: object

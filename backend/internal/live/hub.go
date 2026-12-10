@@ -37,6 +37,7 @@ const (
 	TopicParty     Topic = "party"     // a hero was seated, healed, levelled
 	TopicVendors   Topic = "vendors"   // a shop or a shelf was revealed
 	TopicNpcs      Topic = "npcs"      // a person or their stats were revealed
+	TopicCodex     Topic = "codex"     // homebrew was asked for, admitted or ruled on (#447)
 
 	// These two are published into a PERSON's room rather than a campaign's
 	// (#181). Friendship and a direct message belong to an account and outlive

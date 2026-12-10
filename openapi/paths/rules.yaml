@@ -285,7 +285,11 @@
     security:
       - sessionCookie: []
       - bearerToken: [campaigns:play]
-    summary: Offer your homebrew to the table (members; DM decides)
+    summary: Ask the DM to admit homebrew you can see (members; DM decides)
+    description: >
+      Any homebrew the caller can already see may be offered — their own, or
+      what another table admitted (#446). What can be sent is sent; a 400 only
+      when none of it could be, naming why.
     requestBody:
       required: true
       content:
