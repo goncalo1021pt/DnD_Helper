@@ -183,7 +183,7 @@ func (s *Server) SeatCharacter(ctx context.Context, request api.SeatCharacterReq
 		if err != nil {
 			return nil, err
 		}
-		blockers, err := s.codexBlockers(ctx, campaignID, refs)
+		blockers, err := s.codexGate(ctx, campaignID, refs, character.Name)
 		if err != nil {
 			return nil, err
 		}

@@ -172,6 +172,7 @@ info:
     | `chronicle.written` | somebody writes in the chronicle | everyone | `ChronicleEventPayload` (a 140-character excerpt) |
     | `member.joined` | somebody walks in with the invite code | everyone | `MemberEventPayload` |
     | `seat.requested` | a player asks the DM for a seat | the DMs | `SeatEventPayload` |
+    | `codex.offered` | homebrew is brought to the table — admitted on the spot at an open table (`admitted: true`), or waiting on House Rules | the DMs | `CodexEventPayload` |
 
     A reveal announces only to the people it reaches for the first time: revealing
     a quest to a second hero does not tell the first again. The payload schemas
@@ -3363,6 +3364,44 @@ paths:
           $ref: "#/components/responses/Forbidden"
       tags:
         - Campaigns
+  /campaigns/{campaignId}/open-codex:
+    parameters:
+      - $ref: "#/components/parameters/CampaignId"
+    put:
+      operationId: setOpenCodex
+      security:
+        - sessionCookie: []
+        - bearerToken:
+            - campaigns:run
+      summary: Admit a hero's homebrew as it is carried in, or hold it for the DM (DM only)
+      description: |
+        Open (the default), a hero's homebrew that the person acting can see is admitted the moment it is needed — seating, level-up, a spell, an item — and the DMs are told. Closed, it waits as a request on House Rules. A banned entry blocks either way.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - enabled
+              properties:
+                enabled:
+                  type: boolean
+      responses:
+        "200":
+          description: The campaign
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Campaign"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+      tags:
+        - Campaigns
   /campaigns/{campaignId}/coinage:
     parameters:
       - $ref: "#/components/parameters/CampaignId"
@@ -3698,7 +3737,9 @@ paths:
         - sessionCookie: []
         - bearerToken:
             - campaigns:play
-      summary: Offer your homebrew to the table (members; DM decides)
+      summary: Ask the DM to admit homebrew you can see (members; DM decides)
+      description: |
+        Any homebrew the caller can already see may be offered — their own, or what another table admitted (#446). What can be sent is sent; a 400 only when none of it could be, naming why.
       requestBody:
         required: true
         content:
@@ -7465,6 +7506,10 @@ components:
         requireSeatingApproval:
           type: boolean
           description: When true the door is barred — new heroes wait for the DM's approval before seating.
+        openCodex:
+          type: boolean
+          description: |
+            When true (the default) a hero's homebrew is admitted as it is carried in; when false it waits on House Rules for the DM (#446).
         maxSeatedPerPlayer:
           type: integer
           description: |
@@ -8637,6 +8682,7 @@ components:
               - kind
               - name
               - state
+              - offerable
             properties:
               id:
                 type: string
@@ -8652,6 +8698,9 @@ components:
                   - proposed
                   - banned
                 description: absent = never offered; proposed = awaiting the DM; banned = the DM said no.
+              offerable:
+                type: boolean
+                description: Whether the caller may send it to the DM — absent homebrew they can see (#448).
     SpellSlotsInput:
       type: object
       required:
@@ -11675,6 +11724,7 @@ components:
         - chronicle.written
         - member.joined
         - seat.requested
+        - codex.offered
     EventActor:
       type: object
       required:
@@ -11901,6 +11951,44 @@ components:
           format: uuid
         userName:
           type: string
+    CodexEventPayload:
+      type: object
+      description: |
+        The payload of codex.offered (#447): homebrew a member brought to the table. `admitted` true is an open codex letting it in on the spot; false is a request waiting on House Rules.
+      required:
+        - userId
+        - userName
+        - admitted
+        - entries
+      properties:
+        userId:
+          type: string
+          format: uuid
+        userName:
+          type: string
+        heroName:
+          type: string
+          description: The hero who carried it in, when one did.
+        admitted:
+          type: boolean
+        entries:
+          type: array
+          items:
+            type: object
+            required:
+              - id
+              - name
+              - kind
+            properties:
+              id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              kind:
+                type: string
+              authorName:
+                type: string
     Webhook:
       type: object
       description: |

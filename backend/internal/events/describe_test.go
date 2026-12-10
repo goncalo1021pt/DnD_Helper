@@ -32,6 +32,12 @@ func TestDescribeSaysWhatHappened(t *testing.T) {
 		{MemberJoined, map[string]any{"name": "Rui", "role": "player"}, []string{"Rui takes a seat"}},
 		{MemberJoined, map[string]any{"name": "Rui", "role": "dm"}, []string{"Rui joins", "behind the screen"}},
 		{SeatRequested, map[string]any{"userName": "Rui", "heroName": "Kes"}, []string{"Rui asks for a seat", "for Kes"}},
+		{CodexOffered, map[string]any{"userName": "Vike", "admitted": true, "entries": []any{
+			map[string]any{"name": "Farmer", "kind": "background"}, map[string]any{"name": "Soulknife", "kind": "subclass"},
+		}}, []string{"Vike brought Farmer (background) and Soulknife (subclass) to Sunless Citadel"}},
+		{CodexOffered, map[string]any{"userName": "Vike", "admitted": false, "entries": []any{
+			map[string]any{"name": "Farmer", "kind": "background"},
+		}}, []string{"Vike asks to bring Farmer (background)", "House Rules"}},
 	}
 	for _, c := range cases {
 		got := Describe(Happening{Name: c.name, Campaign: "Sunless Citadel", Payload: c.payload}, when)

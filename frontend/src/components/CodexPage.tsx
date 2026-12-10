@@ -3,18 +3,20 @@ import { useOutletContext } from "react-router-dom";
 import type { CodexEntry, RulesContent, RulesKind } from "../api/client";
 import {
   useAllRules,
+  useClearCodexMany,
   useClearCodexStatus,
   useCodex,
   useRules,
   useSetCodexStatus,
   useSetCodexStatusBulk,
+  useSetOpenCodex,
 } from "../hooks";
 import type { CampaignContext } from "./CampaignView";
 
 /**
  * The Codex: what exists in this campaign's world. SRD is legal unless the
- * DM bans it (empty-world campaigns welcome); homebrew enters only when its
- * author proposes it and the DM admits it.
+ * DM bans it (empty-world campaigns welcome); homebrew enters when the DM
+ * admits it — or, at an open table (#446), when a hero carries it in.
  */
 
 const KINDS: Array<[RulesKind, string]> = [
@@ -27,6 +29,8 @@ const KINDS: Array<[RulesKind, string]> = [
   ["item", "Items"],
   ["rule", "Rules"],
 ];
+
+const KIND_LABEL = Object.fromEntries(KINDS) as Record<RulesKind, string>;
 
 function StatusChip({ text, tone }: { text: string; tone: "ok" | "no" | "wait" }) {
   const colors = {
@@ -54,6 +58,9 @@ export default function CodexPage() {
   const setStatus = useSetCodexStatus(campaign.id);
   const setStatusBulk = useSetCodexStatusBulk(campaign.id);
   const clearStatus = useClearCodexStatus(campaign.id);
+  const clearMany = useClearCodexMany(campaign.id);
+  const setOpen = useSetOpenCodex(campaign.id);
+  const open = campaign.openCodex ?? true;
 
   const byContent = useMemo(() => {
     const m = new Map<string, CodexEntry>();
@@ -71,9 +78,10 @@ export default function CodexPage() {
     return [...ids];
   }, [allRules, codex]);
 
-  const proposals = (codex ?? []).filter(
-    (e) => e.status === "proposed" && e.content.kind === kind,
-  );
+  // Every request, whatever its kind (#447): a DM opening on Classes must
+  // not miss a background waiting under another tab.
+  const requests = (codex ?? []).filter((e) => e.status === "proposed");
+  const waitingOn = (k: RulesKind) => requests.filter((e) => e.content.kind === k).length;
   const q = search.trim().toLowerCase();
   const matches = (name: string) => !q || name.toLowerCase().includes(q);
   const srdEntries = (rules ?? []).filter(
@@ -176,6 +184,93 @@ export default function CodexPage() {
         )}
       </div>
 
+      {/* The table's homebrew door (#446): DM's switch, everyone's reading. */}
+      <div className="mb-5 flex flex-wrap items-center gap-3">
+        <span className="label-stamp text-[10px] tracking-[1.5px] text-gold-muted">
+          Players' homebrew
+        </span>
+        {isDM ? (
+          <select
+            value={open ? "open" : "approve"}
+            onChange={(e) => setOpen.mutate(e.target.value === "open")}
+            disabled={setOpen.isPending}
+            data-testid="open-codex"
+            className="input-hall h-9 w-64 text-[12px]"
+          >
+            <option value="open">Admitted when a hero brings it</option>
+            <option value="approve">You approve each entry</option>
+          </select>
+        ) : (
+          <span className="font-accent text-[13px] italic text-cream-muted">
+            {open
+              ? "Admitted when a hero brings it — the DM is told."
+              : "The DM approves each entry."}
+          </span>
+        )}
+      </div>
+
+      {requests.length > 0 && (
+        <section className="mb-7" data-testid="codex-requests">
+          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="label-stamp text-[10px] tracking-[2.5px] text-gold-muted">
+              Requests · {requests.length}
+            </div>
+            {isDM && requests.length > 1 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  onClick={() =>
+                    setStatusBulk.mutate({
+                      contentIds: requests.map((e) => e.content.id),
+                      status: "enabled",
+                    })
+                  }
+                  disabled={setStatusBulk.isPending || clearMany.isPending}
+                  className="btn-base btn-gold clip-octagon h-9 px-4 text-[11px]"
+                >
+                  Admit all
+                </button>
+                <button
+                  onClick={() => clearMany.mutate(requests.map((e) => e.content.id))}
+                  disabled={setStatusBulk.isPending || clearMany.isPending}
+                  className="btn-base btn-ghost-gold px-3 py-2 text-[11px]"
+                >
+                  Turn away all
+                </button>
+              </div>
+            )}
+          </div>
+          <div className="flex flex-col gap-2.5">
+            {requests.map((e) => (
+              <div key={e.content.id} className={rowShell}>
+                {contentLine(e.content)}
+                <span className="font-accent text-[12px] italic text-ink-body">
+                  {KIND_LABEL[e.content.kind as RulesKind] ?? e.content.kind} · asked by{" "}
+                  {e.proposerName ?? "a member"}
+                </span>
+                {isDM ? (
+                  <div className="flex flex-none gap-2">
+                    <button
+                      onClick={() => setStatus.mutate({ contentId: e.content.id, status: "enabled" })}
+                      className="btn-base btn-gold clip-octagon h-9 px-4 text-[11px]"
+                    >
+                      Admit
+                    </button>
+                    <button
+                      onClick={() => clearStatus.mutate(e.content.id)}
+                      className="btn-base btn-ghost-red px-3 py-2 text-[11px]"
+                    >
+                      Turn away
+                    </button>
+                  </div>
+                ) : (
+                  <StatusChip text="awaiting the DM" tone="wait" />
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* kind tabs */}
       <div className="mb-5 flex flex-wrap items-center gap-1.5">
         {KINDS.map(([k, label]) => (
@@ -194,6 +289,15 @@ export default function CodexPage() {
             }}
           >
             {label}
+            {waitingOn(k) > 0 && (
+              <span
+                className="ml-1.5 rounded-full px-1.5 text-[9px] font-bold text-[#f0dfb8]"
+                style={{ background: "#8b2520" }}
+                title={`${waitingOn(k)} waiting on you`}
+              >
+                {waitingOn(k)}
+              </span>
+            )}
           </button>
         ))}
         <input
@@ -210,43 +314,6 @@ export default function CodexPage() {
         </div>
       ) : (
         <div className="flex flex-col gap-7">
-          {/* proposals */}
-          {proposals.length > 0 && (
-            <section>
-              <div className="label-stamp mb-2.5 text-[10px] tracking-[2.5px] text-gold-muted">
-                Awaiting approval
-              </div>
-              <div className="flex flex-col gap-2.5">
-                {proposals.map((e) => (
-                  <div key={e.content.id} className={rowShell}>
-                    {contentLine(e.content)}
-                    <span className="font-accent text-[12px] italic text-ink-body">
-                      offered by {e.proposerName ?? "a member"}
-                    </span>
-                    {isDM ? (
-                      <div className="flex flex-none gap-2">
-                        <button
-                          onClick={() => setStatus.mutate({ contentId: e.content.id, status: "enabled" })}
-                          className="btn-base btn-gold clip-octagon h-9 px-4 text-[11px]"
-                        >
-                          Admit
-                        </button>
-                        <button
-                          onClick={() => clearStatus.mutate(e.content.id)}
-                          className="btn-base btn-ghost-red px-3 py-2 text-[11px]"
-                        >
-                          Turn away
-                        </button>
-                      </div>
-                    ) : (
-                      <StatusChip text="awaiting the DM" tone="wait" />
-                    )}
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
-
           {/* homebrew in the world */}
           <section>
             <div className="label-stamp mb-2.5 text-[10px] tracking-[2.5px] text-gold-muted">

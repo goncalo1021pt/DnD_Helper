@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useParams } from "react-router-dom";
 import type { Campaign, Role } from "../api/client";
-import { useCampaigns, useLiveCampaign, useMembers } from "../hooks";
+import { useCampaigns, useCodex, useLiveCampaign, useMembers } from "../hooks";
+import CodexWatch from "./CodexWatch";
 import { railFamilies } from "../lib/sections";
 import InviteModal from "./InviteModal";
 import Person from "./ui/Person";
@@ -27,7 +28,7 @@ export interface CampaignContext {
  * rooms and their families are read from `lib/sections`, the one list the Hall
  * also reads, so the two navs cannot drift apart again.
  */
-function SectionRail({ role }: { role: Role }) {
+function SectionRail({ role, counts = {} }: { role: Role; counts?: Record<string, number> }) {
   const families = railFamilies(role);
 
   return (
@@ -70,6 +71,18 @@ function SectionRail({ role }: { role: Role }) {
                 }
               >
                 {s.label}
+                {/* What waits on you there — House Rules' requests (#447),
+                    counted the way Friends counts in the top bar. */}
+                {(counts[s.key] ?? 0) > 0 && (
+                  <span
+                    data-testid={`rail-count-${s.key}`}
+                    title={`${counts[s.key]} waiting on you`}
+                    className="ml-1 rounded-full px-1.5 text-[9px] font-bold text-[#f0dfb8]"
+                    style={{ background: "#8b2520" }}
+                  >
+                    {counts[s.key]}
+                  </span>
+                )}
               </NavLink>
             ))}
           </div>
@@ -126,6 +139,11 @@ export default function CampaignView() {
   // route — the tracker, the chronicle, the board (#109). The 8-second poll
   // underneath stays as the fallback.
   useLiveCampaign(id);
+  // Read before the early returns below, so the hook order never changes:
+  // the codex only matters here to a DM, whose rail counts its requests.
+  const isDMHere = campaigns?.find((m) => m.campaign.id === id)?.role === "dm";
+  const { data: codex } = useCodex(isDMHere ? id : undefined);
+  const codexWaiting = (codex ?? []).filter((e) => e.status === "proposed").length;
   const [inviting, setInviting] = useState(false);
   const [searching, setSearching] = useState(false);
 
@@ -213,7 +231,8 @@ export default function CampaignView() {
       {inviting && <InviteModal campaign={campaign} onClose={() => setInviting(false)} />}
       {searching && <SearchDialog campaignId={campaign.id} onClose={() => setSearching(false)} />}
 
-      <SectionRail role={role} />
+      <SectionRail role={role} counts={role === "dm" ? { codex: codexWaiting } : undefined} />
+      {role === "dm" && <CodexWatch campaignId={campaign.id} />}
 
       <Outlet context={context} />
     </div>

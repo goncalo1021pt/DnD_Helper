@@ -168,6 +168,7 @@ and `payload`. The catalogue:
 | `chronicle.written` | somebody writes in the chronicle | everyone | `ChronicleEventPayload` (a 140-character excerpt) |
 | `member.joined` | somebody walks in with the invite code | everyone | `MemberEventPayload` |
 | `seat.requested` | a player asks the DM for a seat | the DMs | `SeatEventPayload` |
+| `codex.offered` | homebrew is brought to the table — admitted on the spot at an open table (`admitted: true`), or waiting on House Rules | the DMs | `CodexEventPayload` |
 
 A reveal announces only to the people it reaches for the first time: revealing
 a quest to a second hero does not tell the first again. The payload schemas

@@ -52,6 +52,11 @@ Campaign:
     requireSeatingApproval:
       type: boolean
       description: When true the door is barred — new heroes wait for the DM's approval before seating.
+    openCodex:
+      type: boolean
+      description: >
+        When true (the default) a hero's homebrew is admitted as it is carried
+        in; when false it waits on House Rules for the DM (#446).
     maxSeatedPerPlayer:
       type: integer
       description: >

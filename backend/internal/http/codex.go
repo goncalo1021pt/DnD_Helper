@@ -13,20 +13,29 @@ import (
 	"github.com/goncalo1021pt/questboard/backend/internal/api"
 	"github.com/goncalo1021pt/questboard/backend/internal/auth"
 	"github.com/goncalo1021pt/questboard/backend/internal/db"
+	"github.com/goncalo1021pt/questboard/backend/internal/events"
+	"github.com/goncalo1021pt/questboard/backend/internal/live"
 )
 
 /*
 The codex is a campaign's world-truth for rules content:
   - SRD entries are legal by default; a DM may ban them (down to worlds with
     only custom classes).
-  - Homebrew is invisible and illegal until its author proposes it and the DM
-    enables it (or the DM enables their own directly).
+  - Homebrew is invisible and illegal until a member who can see it asks and
+    the DM enables it (or the DM enables what they can see directly) — or, at
+    an open table (#446), until a hero carries it in.
 */
 
 // codexBlocker describes one content entry keeping a hero out of a campaign.
+// offerable: the person acting may send it to the DM — homebrew they can see
+// that was never offered (#448).
 type codexBlocker struct {
-	row   db.RulesContent
-	state api.SeatConflictMissingState
+	row       db.RulesContent
+	state     api.SeatConflictMissingState
+	offerable bool
+	// admissible: an open table may let it in on the actor's word — homebrew
+	// they can see, not banned (#446).
+	admissible bool
 }
 
 /*
@@ -76,8 +85,28 @@ func sheetColumnIDs(c db.Character) []uuid.UUID {
 }
 
 // codexBlockers returns the given content entries that are NOT legal in the
-// campaign: banned SRD, or homebrew that isn't enabled.
+// campaign: banned SRD, or homebrew that isn't enabled. At an open table
+// (#446) it first admits what it can — see codexGate.
 func (s *Server) codexBlockers(ctx context.Context, campaignID uuid.UUID, contentIDs []uuid.UUID) ([]codexBlocker, error) {
+	return s.codexGate(ctx, campaignID, contentIDs, "")
+}
+
+/*
+codexGate is every door's one question to the codex, asked by the person
+acting (#446): seating, a seat approval, a level-up, a spell, an item, a feat,
+a gift. Every one of those already funnels here, which is the point — the open
+codex is one change, not nine.
+
+At an open table (campaigns.open_codex, the default) homebrew the actor can
+see that is absent or merely proposed is admitted on the spot — the same entry,
+a reference, never a copy — and the table is told: a chronicle line, a live
+nudge, and codex.offered to the DMs. What stays a blocker is what the DM said
+no to (banned) and what the actor could not have reached anyway. A closed
+table admits nothing and answers exactly as before.
+
+heroName, when known, names who carried it in.
+*/
+func (s *Server) codexGate(ctx context.Context, campaignID uuid.UUID, contentIDs []uuid.UUID, heroName string) ([]codexBlocker, error) {
 	if len(contentIDs) == 0 {
 		return nil, nil
 	}
@@ -93,8 +122,14 @@ func (s *Server) codexBlockers(ctx context.Context, campaignID uuid.UUID, conten
 		statuses[r.ContentID] = r.Status
 	}
 
+	actor, signedIn := auth.UserID(ctx)
 	var blockers []codexBlocker
+	seen := map[uuid.UUID]bool{}
 	for _, id := range contentIDs {
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
 		row, err := s.queries.GetContent(ctx, id)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
@@ -103,12 +138,114 @@ func (s *Server) codexBlockers(ctx context.Context, campaignID uuid.UUID, conten
 			return nil, err
 		}
 		status, ruled := statuses[id]
-		if legal, state := codexRuling(row.Source, status, ruled); !legal {
-			blockers = append(blockers, codexBlocker{row: row, state: state})
+		legal, state := codexRuling(row.Source, status, ruled)
+		if legal {
+			continue
+		}
+		b := codexBlocker{row: row, state: state}
+		if signedIn && row.Source == db.ContentSourceHomebrew && row.Kind != db.ContentKindMonster &&
+			state != api.SeatConflictMissingStateBanned {
+			visible, err := s.queries.ContentVisibleTo(ctx, db.ContentVisibleToParams{ID: row.ID, CreatedBy: pgUUID(actor)})
+			if err != nil {
+				return nil, err
+			}
+			b.offerable = visible && state == api.SeatConflictMissingStateAbsent
+			b.admissible = visible
+		}
+		blockers = append(blockers, b)
+	}
+	return s.admitOpen(ctx, campaignID, blockers, heroName)
+}
+
+// admitOpen lets in what an open table admits on its own and returns what is
+// left standing in the way.
+func (s *Server) admitOpen(ctx context.Context, campaignID uuid.UUID, blockers []codexBlocker, heroName string) ([]codexBlocker, error) {
+	var admit []codexBlocker
+	for _, b := range blockers {
+		if b.admissible {
+			admit = append(admit, b)
 		}
 	}
-	return blockers, nil
+	if len(admit) == 0 {
+		return blockers, nil
+	}
+	campaign, err := s.queries.GetCampaign(ctx, campaignID)
+	if err != nil {
+		return nil, err
+	}
+	if !campaign.OpenCodex {
+		return blockers, nil
+	}
+	actor, _ := auth.UserID(ctx)
+	ids := make([]uuid.UUID, 0, len(admit))
+	for _, b := range admit {
+		ids = append(ids, b.row.ID)
+	}
+	if err := s.queries.SetCodexStatusBulk(ctx, db.SetCodexStatusBulkParams{
+		CampaignID: campaignID,
+		Column2:    ids,
+		Status:     db.CodexStatusEnabled,
+		ProposedBy: pgUUID(actor),
+	}); err != nil {
+		return nil, err
+	}
+	s.announceCodex(ctx, campaignID, admit, heroName, true)
+
+	var left []codexBlocker
+	for _, b := range blockers {
+		if !b.admissible {
+			left = append(left, b)
+		}
+	}
+	return left, nil
 }
+
+// announceCodex tells the table homebrew arrived: a chronicle line everyone
+// reads, a nudge so House Rules and its badge follow, and codex.offered to the
+// DMs — who are told because it is theirs to rule on, and the only ones,
+// because a request is between a player and the screen.
+func (s *Server) announceCodex(ctx context.Context, campaignID uuid.UUID, entries []codexBlocker, heroName string, admitted bool) {
+	actor, _ := auth.UserID(ctx)
+	who, _ := s.ownerName(ctx, actor)
+	if who == "" {
+		who = "Somebody"
+	}
+	names := make([]string, 0, len(entries))
+	payload := api.CodexEventPayload{UserId: openapi_types.UUID(actor), UserName: who, Admitted: admitted}
+	if heroName != "" {
+		payload.HeroName = &heroName
+	}
+	for _, b := range entries {
+		names = append(names, fmt.Sprintf("%q (%s)", b.row.Name, b.row.Kind))
+		item := struct {
+			AuthorName *string            `json:"authorName,omitempty"`
+			Id         openapi_types.UUID `json:"id"`
+			Kind       string             `json:"kind"`
+			Name       string             `json:"name"`
+		}{Id: openapi_types.UUID(b.row.ID), Kind: string(b.row.Kind), Name: b.row.Name}
+		if b.row.CreatedBy.Valid {
+			if author, err := s.ownerName(ctx, uuid.UUID(b.row.CreatedBy.Bytes)); err == nil && author != "" {
+				item.AuthorName = &author
+			}
+		}
+		payload.Entries = append(payload.Entries, item)
+	}
+	carrier := who
+	if heroName != "" {
+		carrier = heroName
+	}
+	if admitted {
+		s.logEvent(ctx, campaignID, actor, "codex_enabled",
+			fmt.Sprintf("%s brings %s to the table", carrier, joinNames(names)))
+	} else {
+		s.logEvent(ctx, campaignID, actor, "codex_proposed",
+			fmt.Sprintf("%s offers %s to the codex", who, joinNames(names)))
+	}
+	s.publish(campaignID, live.TopicCodex)
+	aud, audErr := s.dmsAt(ctx, campaignID)
+	s.emit(ctx, campaignID, events.CodexOffered, aud, audErr, payload)
+}
+
 
 // seatConflictItem shapes a blocker for the seat 409 payload (the generated
 // Missing element is an anonymous struct, so the type is spelled out here).
@@ -117,17 +254,18 @@ func seatConflictItem(b codexBlocker) struct {
 	Kind string             `json:"kind"`
 	Name string             `json:"name"`
 
+	Offerable bool `json:"offerable"`
 	// State absent = never offered; proposed = awaiting the DM; banned = the DM said no.
 	State api.SeatConflictMissingState `json:"state"`
 } {
 	return struct {
-		Id   openapi_types.UUID `json:"id"`
-		Kind string             `json:"kind"`
-		Name string             `json:"name"`
-
+		Id        openapi_types.UUID `json:"id"`
+		Kind      string             `json:"kind"`
+		Name      string             `json:"name"`
+		Offerable bool               `json:"offerable"`
 		// State absent = never offered; proposed = awaiting the DM; banned = the DM said no.
 		State api.SeatConflictMissingState `json:"state"`
-	}{Id: b.row.ID, Kind: string(b.row.Kind), Name: b.row.Name, State: b.state}
+	}{Id: b.row.ID, Kind: string(b.row.Kind), Name: b.row.Name, Offerable: b.offerable, State: b.state}
 }
 
 // sheetContentIDs collects every rules reference a hero carries: the four
@@ -165,7 +303,7 @@ func (s *Server) GetCodex(ctx context.Context, request api.GetCodexRequestObject
 			ID: row.ContentID, Kind: row.Kind, Source: row.Source,
 			Name: row.Name, Summary: row.Summary, Data: row.Data,
 			CreatedBy: row.CreatedBy,
-		}, row.ProposerName, uid)
+		}, row.AuthorName, uid)
 		out = append(out, api.CodexEntry{
 			Content:      content,
 			Status:       api.CodexEntryStatus(string(row.Status)),
@@ -175,7 +313,10 @@ func (s *Server) GetCodex(ctx context.Context, request api.GetCodexRequestObject
 	return api.GetCodex200JSONResponse(out), nil
 }
 
-// ProposeCodexContent lets a member offer their own homebrew to the table.
+// ProposeCodexContent lets a member ask the DM to admit homebrew. Any entry
+// the member can already see may be asked for, not only their own (#446):
+// what another table admitted is one request away from this one. Everything
+// that can be sent is sent; a 400 only when none of it could be (#448).
 func (s *Server) ProposeCodexContent(ctx context.Context, request api.ProposeCodexContentRequestObject) (api.ProposeCodexContentResponseObject, error) {
 	campaignID := uuid.UUID(request.CampaignId)
 	member, err := s.requireMember(ctx, campaignID)
@@ -195,19 +336,39 @@ func (s *Server) ProposeCodexContent(ctx context.Context, request api.ProposeCod
 	if request.Body == nil || len(request.Body.ContentIds) == 0 {
 		return badRequest("nothing to propose")
 	}
+	var sent []codexBlocker
+	var refused []string
+	seen := map[uuid.UUID]bool{}
 	for _, id := range request.Body.ContentIds {
+		if seen[uuid.UUID(id)] {
+			continue
+		}
+		seen[uuid.UUID(id)] = true
 		row, err := s.queries.GetContent(ctx, uuid.UUID(id))
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
-				return badRequest("unknown content in the proposal")
+				refused = append(refused, "an unknown entry")
+				continue
 			}
 			return nil, err
 		}
 		if row.Source != db.ContentSourceHomebrew {
-			return badRequest(row.Name + " is SRD — it needs no proposal")
+			refused = append(refused, row.Name+" is SRD and needs no request")
+			continue
 		}
-		if !row.CreatedBy.Valid || uuid.UUID(row.CreatedBy.Bytes) != member.UserID {
-			return badRequest("only the author may offer " + row.Name)
+		if row.Kind == db.ContentKindMonster {
+			refused = append(refused, row.Name+" is a monster — those live in the Den")
+			continue
+		}
+		visible, err := s.queries.ContentVisibleTo(ctx, db.ContentVisibleToParams{ID: row.ID, CreatedBy: pgUUID(member.UserID)})
+		if err != nil {
+			return nil, err
+		}
+		if !visible {
+			// Indistinguishable from an id that names nothing: a request is
+			// no way to learn what homebrew exists elsewhere.
+			refused = append(refused, "an unknown entry")
+			continue
 		}
 		if err := s.queries.ProposeCodexContent(ctx, db.ProposeCodexContentParams{
 			CampaignID: campaignID,
@@ -216,11 +377,34 @@ func (s *Server) ProposeCodexContent(ctx context.Context, request api.ProposeCod
 		}); err != nil {
 			return nil, err
 		}
-		proposerName, _ := s.ownerName(ctx, member.UserID)
-		s.logEvent(ctx, campaignID, member.UserID, "codex_proposed",
-			fmt.Sprintf("%s offers %q (%s) to the codex", proposerName, row.Name, row.Kind))
+		sent = append(sent, codexBlocker{row: row})
 	}
+	if len(sent) == 0 {
+		return badRequest("nothing could be sent: " + joinNames(refused))
+	}
+	s.announceCodex(ctx, campaignID, sent, "", false)
 	return api.ProposeCodexContent204Response{}, nil
+}
+
+// mayRuleOn is the reach of a DM's verdict: SRD, homebrew the DM can see
+// (their own, or admitted at a table they sit at — #446), or anything already
+// offered to this campaign. A stranger's private homebrew stays out of reach.
+func (s *Server) mayRuleOn(ctx context.Context, campaignID, dm uuid.UUID, row db.RulesContent) (bool, error) {
+	if row.Source != db.ContentSourceHomebrew {
+		return true, nil
+	}
+	visible, err := s.queries.ContentVisibleTo(ctx, db.ContentVisibleToParams{ID: row.ID, CreatedBy: pgUUID(dm)})
+	if err != nil || visible {
+		return visible, err
+	}
+	statuses, err := s.queries.GetCodexStatuses(ctx, db.GetCodexStatusesParams{
+		CampaignID: campaignID,
+		Column2:    []uuid.UUID{row.ID},
+	})
+	if err != nil {
+		return false, err
+	}
+	return len(statuses) > 0, nil
 }
 
 // SetCodexStatus is the DM's verdict: enable homebrew, ban or unban anything.
@@ -257,22 +441,12 @@ func (s *Server) SetCodexStatus(ctx context.Context, request api.SetCodexStatusR
 		return badRequest("monsters live in the Den, not the codex")
 	}
 
-	// A DM may rule on SRD, their own homebrew, or anything already offered
-	// to this campaign — but cannot conjure a stranger's private homebrew.
-	if row.Source == db.ContentSourceHomebrew {
-		mine := row.CreatedBy.Valid && uuid.UUID(row.CreatedBy.Bytes) == member.UserID
-		if !mine {
-			statuses, err := s.queries.GetCodexStatuses(ctx, db.GetCodexStatusesParams{
-				CampaignID: campaignID,
-				Column2:    []uuid.UUID{row.ID},
-			})
-			if err != nil {
-				return nil, err
-			}
-			if len(statuses) == 0 {
-				return badRequest(row.Name + " has not been offered to this table")
-			}
-		}
+	// A DM may rule on SRD, homebrew they can see, or anything already
+	// offered to this campaign — but cannot conjure a stranger's private homebrew.
+	if ok, err := s.mayRuleOn(ctx, campaignID, member.UserID, row); err != nil {
+		return nil, err
+	} else if !ok {
+		return badRequest(row.Name + " has not been offered to this table")
 	}
 
 	if err := s.queries.SetCodexStatus(ctx, db.SetCodexStatusParams{
@@ -289,6 +463,7 @@ func (s *Server) SetCodexStatus(ctx context.Context, request api.SetCodexStatusR
 	}
 	s.logEvent(ctx, campaignID, member.UserID, "codex_"+string(request.Body.Status),
 		fmt.Sprintf("The DM "+verdict, row.Name, row.Kind))
+	s.publish(campaignID, live.TopicCodex)
 	return api.SetCodexStatus204Response{}, nil
 }
 
@@ -311,5 +486,6 @@ func (s *Server) ClearCodexStatus(ctx context.Context, request api.ClearCodexSta
 	}); err != nil {
 		return nil, err
 	}
+	s.publish(campaignID, live.TopicCodex)
 	return api.ClearCodexStatus204Response{}, nil
 }

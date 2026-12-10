@@ -80,6 +80,54 @@ export function useProposeCodex(campaignId: string) {
       });
       if (error) throw error;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["codex", campaignId] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["codex", campaignId] });
+      qc.invalidateQueries({ queryKey: ["events", campaignId] });
+    },
+  });
+}
+
+/** Open or close the codex (#446): open, a hero's homebrew is admitted as it is carried in. */
+export function useSetOpenCodex(campaignId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (enabled: boolean) => {
+      const { data, error } = await api.PUT("/campaigns/{campaignId}/open-codex", {
+        params: { path: { campaignId } },
+        body: { enabled },
+      });
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["campaigns"] });
+      qc.invalidateQueries({ queryKey: ["events", campaignId] });
+    },
+  });
+}
+
+/**
+ * Turn away several requests at once (#447). There is no bulk door for a
+ * clear — a request is one row, and a DM's list of them is a handful — so
+ * this is the single door, in parallel.
+ */
+export function useClearCodexMany(campaignId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (contentIds: string[]) => {
+      const results = await Promise.all(
+        contentIds.map((contentId) =>
+          api.DELETE("/campaigns/{campaignId}/codex/{contentId}", {
+            params: { path: { campaignId, contentId } },
+          }),
+        ),
+      );
+      const failed = results.find((r) => r.error);
+      if (failed?.error) throw failed.error;
+    },
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ["codex", campaignId] });
+      qc.invalidateQueries({ queryKey: ["rules"] });
+    },
   });
 }

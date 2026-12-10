@@ -33,6 +33,9 @@ const KEYS: Record<string, string[][]> = {
   party: [["characters"], ["character-detail"], ["my-characters"], ["seat-requests"], ["my-seat-requests"]],
   vendors: [["vendors"]],
   npcs: [["npcs"]],
+  // A request reaches the DM's House Rules and its badge, and an admission
+  // reaches the player waiting on it, without a refresh (#447).
+  codex: [["codex"], ["rules"], ["campaigns"]],
   // A party room lives inside a campaign, so its nudge rides the campaign's
   // stream; the ones who may not read it are told nothing by a topic that
   // carries nothing (#181).
