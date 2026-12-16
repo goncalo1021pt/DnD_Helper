@@ -31,7 +31,7 @@ RUN CGO_ENABLED=0 go build -trimpath \
     -o /server ./cmd/server
 
 # --- Stage 3: minimal runtime ---
-FROM alpine:3.24
+FROM alpine:3.25
 RUN apk add --no-cache ca-certificates
 COPY --from=backend /server /server
 EXPOSE 8080
